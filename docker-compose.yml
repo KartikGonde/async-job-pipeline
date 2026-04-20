@@ -1,0 +1,42 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    image: kartikgonde/jobpipeline-backend:latest
+    build: ./backend
+    ports:
+      - "8080:8080"
+    environment:
+      - REDIS_ADDR=redis:6379
+      - PROCESSOR_COUNT=5
+      - POLL_INTERVAL_MS=500
+      - AGING_ENABLED=true
+      - AGING_INTERVAL_SEC=10
+      - AGING_STALE_AFTER_SEC=30
+      - AGING_BOOST_AMOUNT=2
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: kartikgonde/jobpipeline-frontend:latest
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  redis-data:
