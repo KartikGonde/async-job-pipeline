@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #05050A; /* Deep dark void */
+  --color-foreground: #FAFAFA;
+  
+  /* Glassmorphism Card Style */
+  --color-card: rgba(15, 15, 25, 0.6);
+  --color-card-foreground: #FAFAFA;
+  
+  --color-popover: rgba(15, 15, 25, 0.8);
+  --color-popover-foreground: #FAFAFA;
+  
+  /* Vibrant accents */
+  --color-primary: #7c3aed; /* Vibrant purple */
+  --color-primary-foreground: #ffffff;
+  
+  --color-secondary: rgba(255, 255, 255, 0.05); /* subtle glass */
+  --color-secondary-foreground: #e4e4e7;
+  
+  --color-muted: rgba(255, 255, 255, 0.05);
+  --color-muted-foreground: #a1a1aa;
+  
+  --color-accent: #6366f1; /* Indigo */
+  --color-accent-foreground: #ffffff;
+  
+  --color-destructive: #f43f5e; /* Rose */
+  --color-destructive-foreground: #ffffff;
+  
+  --color-border: rgba(255, 255, 255, 0.08); /* faint borders */
+  --color-input: rgba(255, 255, 255, 0.05);
+  --color-ring: #7c3aed;
+  
+  --radius: 12px;
+}
+
+body {
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  background-color: var(--color-background);
+  background-image: 
+    radial-gradient(circle at 15% 50%, rgba(124, 58, 237, 0.08), transparent 25%),
+    radial-gradient(circle at 85% 30%, rgba(99, 102, 241, 0.08), transparent 25%);
+  color: var(--color-foreground);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+/* Glass panel utility */
+.glass-panel {
+  background: var(--color-card);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+}
+
+/* Typography styles */
+h1, h2, h3, h4, h5, h6, .outfit-font {
+  font-family: var(--font-outfit), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Activity Log Terminal */
+.activity-log {
+  font-family: "SF Mono", "Cascadia Code", "Fira Code", monospace;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  max-height: 400px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
+}
+
+.activity-log::-webkit-scrollbar {
+  width: 6px;
+}
+
+.activity-log::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.activity-log::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+
+/* Processor pulse animation */
+@keyframes pulse-cyan {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(6, 182, 212, 0);
+  }
+}
+
+.processor-pulse {
+  animation: pulse-cyan 2s ease-in-out infinite;
+  border-color: rgba(6, 182, 212, 0.5) !important;
+  background: rgba(6, 182, 212, 0.05) !important;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  z-index: 100;
+  backdrop-filter: blur(8px);
+}

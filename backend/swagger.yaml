@@ -1,0 +1,484 @@
+openapi: 3.0.3
+info:
+  title: Async Job Pipeline API
+  description: |
+    A Redis-backed priority job pipeline with delayed scheduling, dead-letter repository,
+    processor pool management, and real-time event tracking.
+  version: 1.0.0
+  contact:
+    name: Kartik Gonde
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Jobs
+    description: Job submission and failed job retrieval
+  - name: Metrics
+    description: Pipeline and processing metrics
+  - name: Monitoring
+    description: Health checks, events, processors, and pipeline inspection
+  - name: Admin
+    description: Administrative operations
+
+paths:
+  /api/v1/jobs:
+    post:
+      tags: [Jobs]
+      summary: Submit a new job
+      description: |
+        Enqueues a job into the priority pipeline. If `delay` > 0, the job is
+        scheduled in the delayed pipeline and promoted to the ready pipeline after
+        the delay elapses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitJobRequest"
+            examples:
+              immediate:
+                summary: Immediate job
+                value:
+                  id: "job-001"
+                  priority: 5
+                  delay: 0
+                  max_retries: 3
+              delayed:
+                summary: Delayed job (10s)
+                value:
+                  id: "job-002"
+                  priority: 1
+                  delay: 10
+                  max_retries: 2
+      responses:
+        "201":
+          description: Job created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          description: Invalid request body or missing required fields
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                missingId:
+                  value:
+                    error: "id is required"
+                invalidJson:
+                  value:
+                    error: "invalid JSON"
+        "500":
+          description: Internal server error (Redis failure)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/jobs/failed:
+    get:
+      tags: [Jobs]
+      summary: Get failed jobs
+      description: Returns paginated list of jobs in the dead-letter repository.
+      parameters:
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+          description: Number of items to skip
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+          description: Maximum number of items to return
+      responses:
+        "200":
+          description: List of failed jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FailedJob"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/metrics:
+    get:
+      tags: [Metrics]
+      summary: Get basic metrics
+      description: Returns core pipeline metrics including processed/failed counts, pipeline size, and active processors.
+      responses:
+        "200":
+          description: Basic metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Metrics"
+              example:
+                total_processed: 150
+                total_failed: 3
+                total_retries: 7
+                pipeline_size: 12
+                active_processors: 4
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/metrics/enhanced:
+    get:
+      tags: [Metrics]
+      summary: Get enhanced metrics
+      description: |
+        Returns extended metrics including success rate, delayed pipeline size,
+        dead-letter repository size, and total submitted count.
+      responses:
+        "200":
+          description: Enhanced metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnhancedMetrics"
+              example:
+                total_processed: 150
+                total_failed: 3
+                total_retries: 7
+                pipeline_size: 12
+                active_processors: 4
+                success_rate: 98.04
+                delayed_pipeline_size: 5
+                dead_letter_size: 2
+                total_submitted: 160
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/health:
+    get:
+      tags: [Monitoring]
+      summary: Health check
+      description: Pings Redis to verify connectivity. Returns healthy/unhealthy status.
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+        "503":
+          description: Service is unhealthy (Redis unreachable)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "unhealthy"
+                  error:
+                    type: string
+                    example: "connection refused"
+
+  /api/v1/events:
+    get:
+      tags: [Monitoring]
+      summary: Get job events
+      description: |
+        Returns recent job lifecycle events (submitted, started, completed,
+        failed, retrying, dead_lettered, promoted).
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+          description: Maximum number of events to return
+      responses:
+        "200":
+          description: List of job events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/JobEvent"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/processors:
+    get:
+      tags: [Monitoring]
+      summary: Get processor states
+      description: Returns the current state of all processors in the pool (idle or processing).
+      responses:
+        "200":
+          description: List of processor states
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProcessorState"
+              example:
+                - id: 0
+                  status: "processing"
+                  job_id: "job-001"
+                  started_at: "2026-03-04T10:30:00Z"
+                - id: 1
+                  status: "idle"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/pipelines:
+    get:
+      tags: [Monitoring]
+      summary: Peek into pipelines
+      description: Returns up to 20 items each from the ready and delayed pipelines without removing them.
+      responses:
+        "200":
+          description: Ready and delayed pipeline contents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelinePeekResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/flush:
+    delete:
+      tags: [Admin]
+      summary: Flush all data
+      description: |
+        **Destructive operation.** Deletes all keys from Redis including
+        ready pipeline, delayed pipeline, dead-letter repository, metrics, events, and processor states.
+      responses:
+        "200":
+          description: All data flushed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "flushed"
+
+components:
+  schemas:
+    SubmitJobRequest:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: Unique job identifier
+          example: "job-001"
+        priority:
+          type: integer
+          description: Job priority (1-10, higher = processed first)
+          minimum: 0
+          maximum: 10
+          default: 0
+          example: 5
+        delay:
+          type: integer
+          description: Delay in seconds before job becomes eligible for processing
+          minimum: 0
+          maximum: 3600
+          default: 0
+          example: 0
+        max_retries:
+          type: integer
+          description: Maximum retry attempts on failure (0 = no retries)
+          minimum: 0
+          maximum: 10
+          default: 0
+          example: 3
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "job-001"
+        priority:
+          type: integer
+          example: 5
+        delay:
+          type: integer
+          example: 0
+        max_retries:
+          type: integer
+          example: 3
+        retries:
+          type: integer
+          example: 0
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+          example: "pending"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-03-04T10:30:00Z"
+        error:
+          type: string
+          description: Error message (only present on failed jobs)
+
+    FailedJob:
+      type: object
+      properties:
+        job:
+          $ref: "#/components/schemas/Job"
+        failed_at:
+          type: string
+          format: date-time
+          example: "2026-03-04T10:31:00Z"
+        reason:
+          type: string
+          example: "simulated failure"
+
+    Metrics:
+      type: object
+      properties:
+        total_processed:
+          type: integer
+          format: int64
+        total_failed:
+          type: integer
+          format: int64
+        total_retries:
+          type: integer
+          format: int64
+        pipeline_size:
+          type: integer
+          format: int64
+        active_processors:
+          type: integer
+          format: int64
+
+    EnhancedMetrics:
+      allOf:
+        - $ref: "#/components/schemas/Metrics"
+        - type: object
+          properties:
+            success_rate:
+              type: number
+              format: double
+              description: Percentage of successfully processed jobs
+            delayed_pipeline_size:
+              type: integer
+              format: int64
+            dead_letter_size:
+              type: integer
+              format: int64
+            total_submitted:
+              type: integer
+              format: int64
+
+    JobEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "evt-1709547000000000000"
+        job_id:
+          type: string
+          example: "job-001"
+        type:
+          type: string
+          enum: [submitted, started, completed, failed, retrying, dead_lettered, promoted]
+          example: "submitted"
+        processor_id:
+          type: integer
+          description: Processor ID that handled the event (-1 for system events)
+          example: 2
+        detail:
+          type: string
+          example: "Priority=5, Delay=0s, MaxRetries=3"
+        timestamp:
+          type: string
+          format: date-time
+
+    ProcessorState:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 0
+        status:
+          type: string
+          enum: [idle, processing]
+          example: "processing"
+        job_id:
+          type: string
+          description: Only present when status is processing
+          example: "job-001"
+        started_at:
+          type: string
+          format: date-time
+          description: Only present when status is processing
+
+    DelayedEntry:
+      type: object
+      properties:
+        job:
+          $ref: "#/components/schemas/Job"
+        execute_at:
+          type: number
+          format: double
+          description: Unix timestamp when the job becomes eligible
+
+    PipelinePeekResponse:
+      type: object
+      properties:
+        ready:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"
+          description: Jobs in the ready pipeline (up to 20)
+        delayed:
+          type: array
+          items:
+            $ref: "#/components/schemas/DelayedEntry"
+          description: Jobs in the delayed pipeline (up to 20)
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "something went wrong"
